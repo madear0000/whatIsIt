@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import { useMutation } from '@apollo/client/react';
+import { Modal, Form, Button, Alert } from 'react-bootstrap';
 import { CREATE_POST } from '../../graphql/mutations';
 import { CreatePostData } from '../../types';
 import { useAuthStore } from '../../store/authStore';
-import Modal from '../common/Modal';
-import Input from '../common/Input';
-import Button from '../common/Button';
 import { validatePost } from '../../utils/validation';
 
 interface CreatePostProps {
@@ -21,15 +19,17 @@ const CreatePost: React.FC<CreatePostProps> = ({ isOpen, onClose, onPostCreated 
     body: ''
   });
   const [errors, setErrors] = useState<Partial<CreatePostData>>({});
+  const [showError, setShowError] = useState(false);
 
-  const [createPost, { loading }] = useMutation(CREATE_POST, {
+  const [createPost, { loading, error }] = useMutation(CREATE_POST, {
     onCompleted: () => {
       onPostCreated();
       setFormData({ title: '', body: '' });
       setErrors({});
+      setShowError(false);
     },
-    onError: (error) => {
-      console.error('Error creating post:', error);
+    onError: () => {
+      setShowError(true);
     }
   });
 
@@ -39,6 +39,7 @@ const CreatePost: React.FC<CreatePostProps> = ({ isOpen, onClose, onPostCreated 
     if (errors[name as keyof CreatePostData]) {
       setErrors(prev => ({ ...prev, [name]: undefined }));
     }
+    setShowError(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -60,44 +61,62 @@ const CreatePost: React.FC<CreatePostProps> = ({ isOpen, onClose, onPostCreated 
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Create New Post">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <Input
-          label="Title"
-          name="title"
-          type="text"
-          value={formData.title}
-          onChange={handleChange}
-          error={errors.title}
-          required
-        />
+    <Modal show={isOpen} onHide={onClose} centered>
+      <Modal.Header closeButton>
+        <Modal.Title>Create New Post</Modal.Title>
+      </Modal.Header>
+      
+      <Form onSubmit={handleSubmit}>
+        <Modal.Body>
+          {error && showError && (
+            <Alert variant="danger" className="mb-3">
+              {error.message}
+            </Alert>
+          )}
+          
+          <Form.Group className="mb-3">
+            <Form.Label>Title</Form.Label>
+            <Form.Control
+              type="text"
+              name="title"
+              value={formData.title}
+              onChange={handleChange}
+              isInvalid={!!errors.title}
+              placeholder="Enter post title"
+              required
+            />
+            <Form.Control.Feedback type="invalid">
+              {errors.title}
+            </Form.Control.Feedback>
+          </Form.Group>
+          
+          <Form.Group className="mb-3">
+            <Form.Label>Content</Form.Label>
+            <Form.Control
+              as="textarea"
+              rows={4}
+              name="body"
+              value={formData.body}
+              onChange={handleChange}
+              isInvalid={!!errors.body}
+              placeholder="Write your post content..."
+              required
+            />
+            <Form.Control.Feedback type="invalid">
+              {errors.body}
+            </Form.Control.Feedback>
+          </Form.Group>
+        </Modal.Body>
         
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Content
-          </label>
-          <textarea
-            name="body"
-            value={formData.body}
-            onChange={handleChange}
-            rows={4}
-            className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
-              errors.body ? 'border-red-500' : 'border-gray-300'
-            }`}
-            required
-          />
-          {errors.body && <p className="mt-1 text-sm text-red-500">{errors.body}</p>}
-        </div>
-
-        <div className="flex justify-end space-x-3">
-          <Button type="button" variant="secondary" onClick={onClose}>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button type="submit" loading={loading}>
-            Create Post
+          <Button variant="primary" type="submit" disabled={loading}>
+            {loading ? 'Creating...' : 'Create Post'}
           </Button>
-        </div>
-      </form>
+        </Modal.Footer>
+      </Form>
     </Modal>
   );
 };

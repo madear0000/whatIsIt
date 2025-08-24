@@ -5,15 +5,21 @@ import { GET_POSTS } from '../../graphql/queries';
 import { Post } from '../../types';
 import PostCard from './PostCard';
 
-const PostList: React.FC = () => {
+interface PostListProps {
+  key?: number;
+}
+
+const PostList: React.FC<PostListProps> = ({ key }) => {
   const { loading, error, data } = useQuery(GET_POSTS, {
-    variables: { limit: 20 }
+    variables: { limit: 20 },
+    fetchPolicy: 'cache-and-network'
   });
 
   if (loading) {
     return (
       <div className="text-center py-5">
         <Spinner animation="border" variant="primary" />
+        <p className="text-muted mt-2">Loading posts...</p>
       </div>
     );
   }
@@ -21,7 +27,17 @@ const PostList: React.FC = () => {
   if (error) {
     return (
       <Alert variant="danger">
-        Error loading posts: {error.message}
+        <Alert.Heading>Error loading posts</Alert.Heading>
+        <p>{error.message}</p>
+      </Alert>
+    );
+  }
+
+  if (!data.posts || data.posts.length === 0) {
+    return (
+      <Alert variant="info">
+        <Alert.Heading>No posts yet</Alert.Heading>
+        <p>Be the first to create a post!</p>
       </Alert>
     );
   }

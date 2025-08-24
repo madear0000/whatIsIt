@@ -27,8 +27,8 @@ export const REGISTER = gql`
 `;
 
 export const CREATE_POST = gql`
-  mutation CreatePost($title: String!, $body: String!, $token: String!) {
-    createPost(title: $title, body: $body, token: $token) {
+  mutation CreatePost($title: String!, $body: String!) {
+    createPost(title: $title, body: $body) {
       id
       title
       body
@@ -37,13 +37,14 @@ export const CREATE_POST = gql`
         username
         icon
       }
+      createdAt
     }
   }
 `;
 
 export const CREATE_COMMENT = gql`
-  mutation CreateComment($postId: Int!, $text: String!, $token: String!) {
-    createComment(postId: $postId, text: $text, token: $token) {
+  mutation CreateComment($postId: Int!, $text: String!) {
+    createComment(postId: $postId, text: $text) {
       id
       text
       author {
@@ -51,19 +52,20 @@ export const CREATE_COMMENT = gql`
         username
         icon
       }
+      createdAt
     }
   }
 `;
 
 export const LIKE_POST = gql`
-  mutation LikePost($postId: Int!, $token: String!) {
-    likePost(postId: $postId, token: $token)
+  mutation LikePost($postId: Int!) {
+    likePost(postId: $postId)
   }
 `;
 
 export const UNLIKE_POST = gql`
-  mutation UnlikePost($postId: Int!, $token: String!) {
-    unlikePost(postId: $postId, token: $token)
+  mutation UnlikePost($postId: Int!) {
+    unlikePost(postId: $postId)
   }
 `;
 

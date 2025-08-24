@@ -6,6 +6,12 @@ import { Plus } from 'lucide-react';
 
 const Posts: React.FC = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  const handlePostCreated = () => {
+    setShowCreateModal(false);
+    setRefreshTrigger(prev => prev + 1);
+  };
 
   return (
     <div>
@@ -25,12 +31,12 @@ const Posts: React.FC = () => {
         </Col>
       </Row>
 
-      <PostList />
+      <PostList key={refreshTrigger} />
 
       <CreatePost
-        show={showCreateModal}
-        onHide={() => setShowCreateModal(false)}
-        onPostCreated={() => setShowCreateModal(false)}
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onPostCreated={handlePostCreated}
       />
     </div>
   );

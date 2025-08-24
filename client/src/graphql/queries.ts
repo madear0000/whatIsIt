@@ -5,7 +5,6 @@ export const GET_USERS = gql`
     users(limit: $limit, offset: $offset, username: $username) {
       id
       username
-      password
       icon
       posts {
         id
