@@ -4,6 +4,7 @@ import { GET_USERS } from '../../graphql/queries';
 import { User } from '../../types';
 import UserCard from './UserCard';
 import LoadingSpinner from '../common/LoadingSpinner';
+import { Row, Col, Alert } from 'react-bootstrap';
 
 const UserList: React.FC = () => {
   const { loading, error, data } = useQuery(GET_USERS, {
@@ -11,14 +12,16 @@ const UserList: React.FC = () => {
   });
 
   if (loading) return <LoadingSpinner />;
-  if (error) return <div className="text-red-500">Error: {error.message}</div>;
+  if (error) return <Alert variant="danger">Error: {error.message}</Alert>;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    <Row>
       {data.users.map((user: User) => (
-        <UserCard key={user.id} user={user} />
+        <Col key={user.id} md={6} lg={4} className="mb-4">
+          <UserCard user={user} />
+        </Col>
       ))}
-    </div>
+    </Row>
   );
 };
 

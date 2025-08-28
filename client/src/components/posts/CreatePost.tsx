@@ -13,7 +13,7 @@ interface CreatePostProps {
 }
 
 const CreatePost: React.FC<CreatePostProps> = ({ isOpen, onClose, onPostCreated }) => {
-  const { user } = useAuthStore();
+  const { user, token } = useAuthStore();
   const [formData, setFormData] = useState<CreatePostData>({
     title: '',
     body: ''
@@ -53,7 +53,10 @@ const CreatePost: React.FC<CreatePostProps> = ({ isOpen, onClose, onPostCreated 
 
     try {
       await createPost({
-        variables: formData
+        variables: {
+          ...formData,
+          token: token 
+        }
       });
     } catch (error) {
       console.error('Error creating post:', error);

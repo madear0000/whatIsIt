@@ -69,6 +69,7 @@ export interface UsersQueryVariables {
 export interface CreatePostData {
   title: string;
   body: string;
+  token?: string; 
 }
 
 // Добавим эти типы к существующим

@@ -69,14 +69,6 @@ const Header: React.FC = () => {
                 </Button>
                 <div className="d-flex align-items-center gap-3">
                   <div className="d-flex align-items-center gap-2 bg-light rounded-pill px-2 py-1">
-                    <Image
-                      src={user?.icon}
-                      alt={user?.username}
-                      roundedCircle
-                      width={32}
-                      height={32}
-                      className="border"
-                    />
                     <span className="text-dark fw-medium d-none d-md-block">
                       {user?.username}
                     </span>

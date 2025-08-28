@@ -9,58 +9,85 @@ import { formatDate } from '../../utils/helpers';
 
 interface PostCardProps {
   post: Post;
+  onUpdate?: () => void;
 }
 
-const PostCard: React.FC<PostCardProps> = ({ post }) => {
-  const { user } = useAuthStore();
+const PostCard: React.FC<PostCardProps> = ({ post, onUpdate }) => {
+  const { user, token } = useAuthStore();
   const [commentText, setCommentText] = useState('');
   const [isLiked, setIsLiked] = useState(
-    post.likes?.some(like => like.author?.id === user?.id) || false
+    post.likes?.some(like => like.author.id === user?.id) || false
   );
+  const [localLikesCount, setLocalLikesCount] = useState(post.likes?.length || 0);
 
   const [likePost] = useMutation(LIKE_POST);
   const [unlikePost] = useMutation(UNLIKE_POST);
-  const [createComment] = useMutation(CREATE_COMMENT, {
-    update(cache, { data: { createComment: newComment } }) {
-      cache.modify({
-        id: cache.identify(post),
-        fields: {
-          comments(existingComments = []) {
-            return [...existingComments, newComment];
-          },
-        },
-      });
-    },
-  });
+  const [createComment, { loading: commentLoading }] = useMutation(CREATE_COMMENT);
 
   const handleLike = async () => {
+    if (!token) {
+      alert('Please login to like posts');
+      return;
+    }
+
     try {
       if (isLiked) {
-        await unlikePost({ variables: { postId: post.id } });
+        await unlikePost({
+          variables: {
+            postId: parseInt(post.id.toString()),
+            token: token
+          }
+        });
         setIsLiked(false);
+        setLocalLikesCount(prev => prev - 1);
       } else {
-        await likePost({ variables: { postId: post.id } });
+        await likePost({
+          variables: {
+            postId: parseInt(post.id.toString()),
+            token: token
+          }
+        });
         setIsLiked(true);
+        setLocalLikesCount(prev => prev + 1);
       }
+      
+      if (onUpdate) onUpdate();
     } catch (error) {
       console.error('Error toggling like:', error);
+      alert('Error liking post');
     }
   };
 
   const handleComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    if (!commentText.trim() || !token) return;
 
     try {
       await createComment({
         variables: {
-          postId: post.id,
-          text: commentText.trim()
+          postId: parseInt(post.id.toString()),
+          text: commentText.trim(),
+          token: token
+        },
+        update: (cache, { data }) => {
+          if (data?.createComment) {
+            cache.modify({
+              id: cache.identify(post),
+              fields: {
+                comments(existingComments = []) {
+                  return [...existingComments, data.createComment];
+                },
+              },
+            });
+          }
         }
       });
+      
       setCommentText('');
+      if (onUpdate) onUpdate();
     } catch (error) {
       console.error('Error creating comment:', error);
+      alert('Error adding comment');
     }
   };
 
@@ -86,9 +113,10 @@ const PostCard: React.FC<PostCardProps> = ({ post }) => {
             size="sm"
             onClick={handleLike}
             className="d-flex align-items-center gap-1"
+            disabled={!user}
           >
             <Heart size={16} fill={isLiked ? 'currentColor' : 'none'} />
-            <span>{post.likes?.length || 0}</span>
+            <span>{localLikesCount}</span>
           </Button>
           
           <Badge bg="light" text="dark" className="d-flex align-items-center gap-1">
@@ -97,7 +125,6 @@ const PostCard: React.FC<PostCardProps> = ({ post }) => {
           </Badge>
         </div>
 
-        {/* Comments section */}
         <div className="border-top pt-3">
           <h6 className="fw-semibold mb-3">Comments</h6>
           
@@ -113,30 +140,39 @@ const PostCard: React.FC<PostCardProps> = ({ post }) => {
                         {comment.createdAt && formatDate(comment.createdAt)}
                       </small>
                     </div>
-                    <p className="mb-0">{comment.text}</p>
+                    <p className="mb-0 text-dark">{comment.text}</p>
                   </div>
                 </div>
               </div>
             ))}
+            
+            {(!post.comments || post.comments.length === 0) && (
+              <p className="text-muted text-center">No comments yet</p>
+            )}
           </div>
 
-          <Form onSubmit={handleComment} className="d-flex gap-2">
-            <Form.Control
-              type="text"
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-              placeholder="Add a comment..."
-              size="sm"
-            />
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              disabled={!commentText.trim()}
-            >
-              <Send size={16} />
-            </Button>
-          </Form>
+          {user ? (
+            <Form onSubmit={handleComment} className="d-flex gap-2">
+              <Form.Control
+                type="text"
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder="Add a comment..."
+                size="sm"
+                disabled={commentLoading}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={!commentText.trim() || commentLoading}
+              >
+                <Send size={16} />
+              </Button>
+            </Form>
+          ) : (
+            <p className="text-muted text-center">Login to comment</p>
+          )}
         </div>
       </Card.Body>
     </Card>

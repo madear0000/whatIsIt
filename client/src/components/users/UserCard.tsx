@@ -1,7 +1,7 @@
 import React from 'react';
-import { Card, Badge } from 'react-bootstrap';
+import { Card } from 'react-bootstrap';
 import { User } from '../../types';
-import { MessageSquare, User as UserIcon } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 
 interface UserCardProps {
   user: User;
@@ -22,9 +22,6 @@ const UserCard: React.FC<UserCardProps> = ({ user }) => {
             <MessageSquare size={14} />
             {user.posts?.length || 0} posts
           </small>
-          <Badge bg={user.isAdmin ? 'primary' : 'secondary'}>
-            {user.isAdmin ? 'Admin' : 'User'}
-          </Badge>
         </div>
 
         <div className="text-center">

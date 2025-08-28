@@ -95,3 +95,13 @@ export const GET_POST = gql`
     }
   }
 `;
+
+export const GET_ME = gql`
+  query GetMe($token: String!) {
+    me(token: $token) {
+      id
+      username
+      icon
+    }
+  }
+`;

@@ -6,7 +6,6 @@ import jwt
 from datetime import datetime, timedelta
 import os
 
-# Секретный ключ для JWT (в реальном приложении хранить в env переменных)
 SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-here")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
@@ -40,39 +39,93 @@ class User:
     id: int
     username: str
     icon: str
+    is_admin: bool = False  # Удаляем админские функции, оставляем для совместимости
 
     @strawberry.field
     def posts(self) -> List['Post']:
         db = SessionLocal()
         posts = db.query(PostModel).filter_by(author_id=self.id).all()
-        return [Post(id=p.id, title=p.title, body=p.body, author_id=p.author_id) for p in posts]
+        return [Post.from_db(p) for p in posts]
+
+@strawberry.type
+class Comment:
+    id: int
+    text: str
+    author: User
+    created_at: str
+
+    @classmethod
+    def from_db(cls, comment: CommentModel):
+        author = User(
+            id=comment.author.id,
+            username=comment.author.username,
+            icon=comment.author.icon,
+            is_admin=False
+        )
+        return cls(
+            id=comment.id,
+            text=comment.text,
+            author=author,
+            created_at=comment.created_at.isoformat() if hasattr(comment, 'created_at') else datetime.now().isoformat()
+        )
+
+@strawberry.type
+class Like:
+    id: int
+    author: User
+
+    @classmethod
+    def from_db(cls, like: LikeModel):
+        author = User(
+            id=like.author.id,
+            username=like.author.username,
+            icon=like.author.icon,
+            is_admin=False
+        )
+        return cls(id=like.id, author=author)
 
 @strawberry.type
 class Post:
     id: int
     title: str
     body: str
-    author_id: int
+    author: User
+    comments: List[Comment]
+    likes: List[Like]
+    created_at: str
 
-    @strawberry.field
-    def author(self) -> User:
-        db = SessionLocal()
-        author = db.query(UserModel).filter_by(id=self.author_id).first()
-        return User(id=author.id, username=author.username, icon=author.icon)
+    @classmethod
+    def from_db(cls, post: PostModel):
+        author = User(
+            id=post.author.id,
+            username=post.author.username,
+            icon=post.author.icon,
+            is_admin=False
+        )
+        
+        comments = [Comment.from_db(comment) for comment in post.comments]
+        likes = [Like.from_db(like) for like in post.likes]
+        
+        return cls(
+            id=post.id,
+            title=post.title,
+            body=post.body,
+            author=author,
+            comments=comments,
+            likes=likes,
+            created_at=post.created_at.isoformat() if hasattr(post, 'created_at') else datetime.now().isoformat()
+        )
 
 # --- Вспомогательные функции ---
 def hash_password(password: str) -> str:
-    """Хеширование пароля"""
     salt = bcrypt.gensalt()
     hashed = bcrypt.hashpw(password.encode('utf-8'), salt)
     return hashed.decode('utf-8')
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Проверка пароля"""
     return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
 
 def create_access_token(data: dict) -> str:
-    """Создание JWT токена"""
     to_encode = data.copy()
     expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire})
@@ -80,7 +133,6 @@ def create_access_token(data: dict) -> str:
     return encoded_jwt
 
 def get_current_user(token: str) -> Optional[UserModel]:
-    """Получение пользователя из токена"""
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         username: str = payload.get("sub")
@@ -96,7 +148,6 @@ def get_current_user(token: str) -> Optional[UserModel]:
 # --- Query ---
 @strawberry.type
 class Query:
-    # Users с правильными аргументами
     @strawberry.field
     def users(self, limit: Optional[int] = 10, offset: Optional[int] = 0, username: Optional[str] = None) -> List[User]:
         db = SessionLocal()
@@ -106,28 +157,28 @@ class Query:
             query = query.filter(UserModel.username.contains(username))
             
         users = query.offset(offset).limit(limit).all()
-        return [User(id=u.id, username=u.username, icon=u.icon) for u in users]
+        return [User(id=u.id, username=u.username, icon=u.icon, is_admin=False) for u in users]
 
     @strawberry.field
     def user(self, id: int) -> Optional[User]:
         db = SessionLocal()
         user = db.query(UserModel).filter_by(id=id).first()
         if user:
-            return User(id=user.id, username=user.username, icon=user.icon)
+            return User(id=user.id, username=user.username, icon=user.icon, is_admin=False)
         return None
 
     @strawberry.field
     def posts(self, limit: Optional[int] = 10, offset: Optional[int] = 0) -> List[Post]:
         db = SessionLocal()
         posts = db.query(PostModel).offset(offset).limit(limit).all()
-        return [Post(id=p.id, title=p.title, body=p.body, author_id=p.author_id) for p in posts]
+        return [Post.from_db(p) for p in posts]
 
     @strawberry.field
     def post(self, id: int) -> Optional[Post]:
         db = SessionLocal()
         post = db.query(PostModel).filter_by(id=id).first()
         if post:
-            return Post(id=post.id, title=post.title, body=post.body, author_id=post.author_id)
+            return Post.from_db(post)
         return None
 
     @strawberry.field
@@ -165,10 +216,9 @@ class Query:
 
     @strawberry.field
     def me(self, token: str) -> Optional[User]:
-        """Получение текущего пользователя по токену"""
         user = get_current_user(token)
         if user:
-            return User(id=user.id, username=user.username, icon=user.icon)
+            return User(id=user.id, username=user.username, icon=user.icon, is_admin=False)
         return None
 
 # --- Mutation ---
@@ -178,80 +228,44 @@ class Mutation:
     def register(self, username: str, password: str, icon: str) -> AuthPayload:
         db = SessionLocal()
         
-        # Проверяем, существует ли пользователь
         existing_user = db.query(UserModel).filter(UserModel.username == username).first()
         if existing_user:
             raise Exception("User already exists")
         
-        # Хешируем пароль
         hashed_password = hash_password(password)
         
-        # Создаем пользователя
         user = UserModel(username=username, password=hashed_password, icon=icon)
         db.add(user)
         db.commit()
         db.refresh(user)
         
-        # Создаем токен
         access_token = create_access_token(data={"sub": username})
         
         return AuthPayload(
             token=access_token,
-            user=User(id=user.id, username=user.username, icon=user.icon)
+            user=User(id=user.id, username=user.username, icon=user.icon, is_admin=False)
         )
 
     @strawberry.mutation
     def login(self, username: str, password: str) -> AuthPayload:
         db = SessionLocal()
         
-        # Ищем пользователя
         user = db.query(UserModel).filter(UserModel.username == username).first()
         if not user:
             raise Exception("Invalid credentials")
         
-        # Проверяем пароль
         if not verify_password(password, user.password):
             raise Exception("Invalid credentials")
         
-        # Создаем токен
         access_token = create_access_token(data={"sub": username})
         
         return AuthPayload(
             token=access_token,
-            user=User(id=user.id, username=user.username, icon=user.icon)
+            user=User(id=user.id, username=user.username, icon=user.icon, is_admin=False)
         )
 
     @strawberry.mutation
-    def create_user(self, username: str, password: str, icon: str) -> User:
-        db = SessionLocal()
-        
-        # Проверяем, существует ли пользователь
-        existing_user = db.query(UserModel).filter(UserModel.username == username).first()
-        if existing_user:
-            raise Exception("User already exists")
-        
-        # Хешируем пароль
-        hashed_password = hash_password(password)
-        
-        user = UserModel(username=username, password=hashed_password, icon=icon)
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-        return User(id=user.id, username=user.username, icon=user.icon)
-
-    @strawberry.mutation
-    def delete_user(self, id: int) -> bool:
-        db = SessionLocal()
-        user = db.query(UserModel).filter_by(id=id).first()
-        if user:
-            db.delete(user)
-            db.commit()
-            return True
-        return False
-
-    @strawberry.mutation
     def create_post(self, title: str, body: str, token: str) -> Post:
-        """Создание поста (требуется аутентификация)"""
         user = get_current_user(token)
         if not user:
             raise Exception("Not authenticated")
@@ -261,11 +275,13 @@ class Mutation:
         db.add(post)
         db.commit()
         db.refresh(post)
-        return Post(id=post.id, title=post.title, body=post.body, author_id=post.author_id)
+        
+        # Получаем полный объект поста с отношениями
+        full_post = db.query(PostModel).filter_by(id=post.id).first()
+        return Post.from_db(full_post)
 
     @strawberry.mutation
-    def create_comment(self, post_id: int, text: str, token: str) -> 'Comment':
-        """Создание комментария (требуется аутентификация)"""
+    def create_comment(self, post_id: int, text: str, token: str) -> Comment:
         user = get_current_user(token)
         if not user:
             raise Exception("Not authenticated")
@@ -275,18 +291,19 @@ class Mutation:
         db.add(comment)
         db.commit()
         db.refresh(comment)
-        return Comment(id=comment.id, text=comment.text, post_id=comment.post_id, author_id=comment.author_id)
+        
+        # Получаем полный объект комментария с отношениями
+        full_comment = db.query(CommentModel).filter_by(id=comment.id).first()
+        return Comment.from_db(full_comment)
 
     @strawberry.mutation
     def like_post(self, post_id: int, token: str) -> bool:
-        """Лайк поста (требуется аутентификация)"""
         user = get_current_user(token)
         if not user:
             raise Exception("Not authenticated")
         
         db = SessionLocal()
         
-        # Проверяем, не лайкал ли уже пользователь этот пост
         existing_like = db.query(LikeModel).filter(
             LikeModel.post_id == post_id, 
             LikeModel.author_id == user.id
@@ -302,7 +319,6 @@ class Mutation:
 
     @strawberry.mutation
     def unlike_post(self, post_id: int, token: str) -> bool:
-        """Удаление лайка (требуется аутентификация)"""
         user = get_current_user(token)
         if not user:
             raise Exception("Not authenticated")
@@ -318,31 +334,5 @@ class Mutation:
             db.commit()
             return True
         return False
-
-# Дополнительные типы для комментариев и лайков
-@strawberry.type
-class Comment:
-    id: int
-    text: str
-    post_id: int
-    author_id: int
-
-    @strawberry.field
-    def author(self) -> User:
-        db = SessionLocal()
-        author = db.query(UserModel).filter_by(id=self.author_id).first()
-        return User(id=author.id, username=author.username, icon=author.icon)
-
-@strawberry.type
-class Like:
-    id: int
-    post_id: int
-    author_id: int
-
-    @strawberry.field
-    def author(self) -> User:
-        db = SessionLocal()
-        author = db.query(UserModel).filter_by(id=self.author_id).first()
-        return User(id=author.id, username=author.username, icon=author.icon)
 
 schema = strawberry.Schema(query=Query, mutation=Mutation)
